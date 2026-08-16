@@ -3,9 +3,12 @@
 Sign a PDF in the browser. Draw, type or upload a signature, drag it onto any
 page, add a date, download the signed file.
 
-**The PDF never leaves your machine.** There is no upload endpoint. The server
-in this repo is a static file host and nothing else — every parse, render and
-write happens in the tab.
+**[Use it now → django18.github.io/pdf-signer](https://django18.github.io/pdf-signer/)**
+
+**The PDF never leaves your machine.** There is no upload endpoint. Every
+parse, render and write happens in the tab. The hosted page is delivered by
+GitHub Pages — but that is the only thing that crosses the network. Your
+document is never sent anywhere, including when you use the hosted version.
 
 ---
 
@@ -19,10 +22,16 @@ There is no frontend/backend split, no second service and no second port.
 The client makes **zero** network calls — no `fetch`, no `XMLHttpRequest`, no
 websocket. Every parse, render, and write happens in the tab.
 
-So the server is a convenience, not a dependency, and there are two ways to
+So the server is a convenience, not a dependency, and there are three ways to
 run this.
 
-### Option A — standalone, no server at all
+### Option A — the hosted page
+
+<https://django18.github.io/pdf-signer/> — nothing to install. It is the
+standalone build below, published by GitHub Pages straight from `main`. Load it
+once and it keeps working offline.
+
+### Option B — standalone, no server at all
 
 ```bash
 bun install
@@ -40,7 +49,7 @@ back to rendering on the main thread. The worker source is embedded and
 published as `globalThis.pdfjsWorker`, so that fallback never reaches for the
 network either. Slower on very large documents; otherwise identical.
 
-### Option B — dev server
+### Option C — dev server
 
 Better while working on the code, since it rebuilds on save.
 
@@ -67,7 +76,11 @@ needs nothing but a browser.
 | `bun run verify <pdf> [text…]` | Inspect where stamps actually landed (see below) |
 
 Because the app is pure static output, `public/` can also be dropped onto any
-static host — GitHub Pages, Netlify, S3 — with no server-side component.
+static host — Netlify, S3, a company intranet — with no server-side component.
+Asset paths are relative, so hosting under a sub-path works.
+
+`.github/workflows/pages.yml` typechecks, tests, builds the standalone file and
+publishes it to GitHub Pages on every push to `main`.
 
 ---
 

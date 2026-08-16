@@ -26,7 +26,9 @@ function configureWorker(): void {
 
   const inline = document.getElementById(INLINE_WORKER_ID)?.textContent;
   if (!inline) {
-    pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+    // Resolved against the document, so the app works under any sub-path
+    // (a project GitHub Pages site is served from /<repo>/, not from /).
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.min.mjs', document.baseURI).href;
     return;
   }
 
