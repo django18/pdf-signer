@@ -1,0 +1,33 @@
+{
+  "name": "pdf-signer",
+  "version": "0.1.0",
+  "description": "Sign PDFs entirely in the browser — draw, type or upload a signature, place it on any page, add a date, download the signed file.",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/django18/pdf-signer.git" },
+  "type": "module",
+  "scripts": {
+    "build": "bun run build.ts",
+    "dev": "bun run build.ts --watch & bun --watch src/server/index.ts",
+    "start": "bun run build.ts && bun src/server/index.ts",
+    "test": "bun test",
+    "test:coverage": "bun test --coverage",
+    "typecheck": "tsc --noEmit",
+    "fixture": "bun tools/make-fixture.ts",
+    "verify": "bun tools/verify-placement.ts"
+  },
+  "dependencies": {
+    "@elysiajs/static": "^1.2.0",
+    "elysia": "^1.2.0",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^4.10.38",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.7.0"
+  }
+}
