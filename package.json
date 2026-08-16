@@ -7,6 +7,7 @@
   "type": "module",
   "scripts": {
     "build": "bun run build.ts",
+    "build:standalone": "bun run build-standalone.ts",
     "dev": "bun run build.ts --watch & bun --watch src/server/index.ts",
     "start": "bun run build.ts && bun src/server/index.ts",
     "test": "bun test",

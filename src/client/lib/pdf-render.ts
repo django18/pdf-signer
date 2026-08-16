@@ -3,8 +3,40 @@ import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { normalizeRotation } from './coords.ts';
 import { PDF_MAGIC, PdfFileSchema, type LoadedPdf, type PageGeometry } from '../types.ts';
 
-// Served from public/ by build.ts — keeps everything offline and CDN free.
-pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+/** Script tag that the standalone single-file build stuffs the worker into. */
+const INLINE_WORKER_ID = 'pdf-worker-source';
+
+let workerConfigured = false;
+
+/**
+ * Point pdf.js at its worker.
+ *
+ * Two shapes are supported, and neither ever touches a CDN:
+ *  - served build: the worker is a sibling file under public/
+ *  - standalone build: the worker source is inlined into the HTML, so it is
+ *    turned into a Blob and handed over as a real Worker instance
+ *
+ * If the browser refuses to start a worker at all — Chrome blocks them on
+ * some `file://` configurations — pdf.js falls back to running on the main
+ * thread. Slower on large documents, but it still works.
+ */
+function configureWorker(): void {
+  if (workerConfigured) return;
+  workerConfigured = true;
+
+  const inline = document.getElementById(INLINE_WORKER_ID)?.textContent;
+  if (!inline) {
+    pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+    return;
+  }
+
+  try {
+    const url = URL.createObjectURL(new Blob([inline], { type: 'text/javascript' }));
+    pdfjs.GlobalWorkerOptions.workerPort = new Worker(url);
+  } catch (error) {
+    console.warn('Worker unavailable; rendering on the main thread instead.', error);
+  }
+}
 
 export class PdfLoadError extends Error {
   constructor(message: string, readonly cause?: unknown) {
@@ -20,6 +52,8 @@ export class PdfLoadError extends Error {
  * so we deliberately keep a separate pristine copy for pdf-lib to stamp later.
  */
 export async function loadPdfFile(file: File): Promise<{ pdf: LoadedPdf; doc: PDFDocumentProxy }> {
+  configureWorker();
+
   const parsed = PdfFileSchema.safeParse({ name: file.name, size: file.size, type: file.type });
   if (!parsed.success) {
     throw new PdfLoadError(parsed.error.issues[0]?.message ?? 'That file cannot be used.');

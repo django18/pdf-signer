@@ -3,3 +3,4 @@ public/dist/
 public/pdf.worker.min.mjs
 fixtures/
 *.log
+/dist/

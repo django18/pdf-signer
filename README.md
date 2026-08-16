@@ -9,31 +9,65 @@ write happens in the tab.
 
 ---
 
-## Requirements
+## There is no backend
 
-[Bun](https://bun.sh) 1.2 or newer. No other runtime, database or service.
+This is worth being explicit about, because the folder layout suggests
+otherwise.
 
-## Run
+There is no frontend/backend split, no second service and no second port.
+`src/server/` is 70 lines whose entire job is to hand out four static files.
+The client makes **zero** network calls — no `fetch`, no `XMLHttpRequest`, no
+websocket. Every parse, render, and write happens in the tab.
+
+So the server is a convenience, not a dependency, and there are two ways to
+run this.
+
+### Option A — standalone, no server at all
 
 ```bash
-git clone https://github.com/django18/pdf-signer.git
-cd pdf-signer
 bun install
-bun start
+bun run build:standalone
+open dist/pdf-signer.html      # or just double-click it
 ```
 
-Open <http://localhost:4321>.
+One self-contained ~2.3 MB HTML file. App, stylesheet and the pdf.js worker
+are all inlined. It runs straight off `file://` with no server, no install and
+no network — you can put it on a USB stick, email it to yourself, or archive it
+and it will still work in five years.
+
+Where the browser refuses to start a worker from a `file://` page, pdf.js falls
+back to rendering on the main thread. The worker source is embedded and
+published as `globalThis.pdfjsWorker`, so that fallback never reaches for the
+network either. Slower on very large documents; otherwise identical.
+
+### Option B — dev server
+
+Better while working on the code, since it rebuilds on save.
+
+```bash
+bun install
+bun start          # http://localhost:4321
+```
+
+### Requirements
+
+[Bun](https://bun.sh) 1.2 or newer, and only to *build*. The standalone output
+needs nothing but a browser.
 
 | Command | What it does |
 |---|---|
 | `bun start` | Build the client, then serve on `:4321` (override with `PORT`) |
 | `bun dev` | Rebuild the client on save and restart the server on save |
 | `bun run build` | Build `public/dist/app.js` only |
+| `bun run build:standalone` | Build the single-file `dist/pdf-signer.html` |
 | `bun test` | Run the test suite |
 | `bun run test:coverage` | Tests with a coverage table |
 | `bun run typecheck` | `tsc --noEmit` |
 | `bun run fixture <out.pdf>` | Generate a test PDF with 0/90/180/270° pages |
 | `bun run verify <pdf> [text…]` | Inspect where stamps actually landed (see below) |
+
+Because the app is pure static output, `public/` can also be dropped onto any
+static host — GitHub Pages, Netlify, S3 — with no server-side component.
 
 ---
 
@@ -178,7 +212,10 @@ src/client/
   lib/text-preview.ts  preview whose box matches the PDF metrics exactly
   lib/date-format.ts   timezone-safe calendar formatting
   components/          React UI
-src/server/index.ts    static host, CSP and path-traversal guard
+src/standalone/        entry that inlines the pdf.js worker for the single file
+src/server/index.ts    optional static host: CSP and path-traversal guard
+build.ts               served build  -> public/dist/app.js
+build-standalone.ts    single-file build -> dist/pdf-signer.html
 tools/                 fixture generator, placement verifier
 tests/                 bun:test
 ```
@@ -192,9 +229,11 @@ Zod at the file-input boundary.
 
 ## Security posture
 
-- No upload path. No analytics. No outbound requests.
+- No upload path. No analytics. No outbound requests. Verified by loading a
+  document and finding the page had requested nothing at all.
 - A strict CSP is sent with every response; `connect-src` is `'self'` only.
-- The pdf.js worker is served from `public/`, never a CDN.
+- The pdf.js worker ships with the app — inlined in the standalone build,
+  served from `public/` otherwise. Never a CDN.
 - Static paths are resolved and confirmed to stay inside `public/`; encoded and
   raw `../` traversal both fall through to the app shell.
 
