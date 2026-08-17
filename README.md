@@ -1,7 +1,7 @@
 # PDF Signer
 
 Sign a PDF in the browser. Draw, type or upload a signature, drag it onto any
-page, add a date, download the signed file.
+page, add a date, correct a word in the existing text, download the result.
 
 **[Use it now → django18.github.io/pdf-signer](https://django18.github.io/pdf-signer/)**
 
@@ -115,6 +115,49 @@ previous day for anyone west of Greenwich.
 
 ---
 
+## Find and replace
+
+Type a word to find, a word to replace it with, and the matches are listed with
+their page and surrounding context. Tick the ones you want and replace them.
+
+This is a **real edit of the document's text**, not a patch painted on top:
+
+- The original bytes are rewritten in the content stream, so the old word is
+  gone from the file. It cannot be recovered by copy-paste or text extraction —
+  which is exactly what naive "redaction" tools get wrong when they draw a black
+  box over text and leave it sitting underneath.
+- The replacement inherits the original font, size, colour and position
+  **because it is the same text run**. Nothing is re-typeset or approximated.
+- Every edit is undoable, and nothing is written to disk until you download.
+
+### The one real limitation
+
+A PDF font can only draw glyphs it actually carries, and producers embed font
+*subsets* holding only the characters the document already uses. If your
+replacement needs a character that appears nowhere in that font, it genuinely
+cannot be drawn with it.
+
+Rather than silently substituting a different font — which is how you get a
+document with one word in the wrong typeface — those matches are listed as
+unavailable, naming the font and the exact missing characters.
+
+In practice this rarely bites, because a real document shares glyphs across all
+its text. On a one-page NDA set in a subsetted Arial:
+
+| Replacement | Result |
+|---|---|
+| `Consultant` → `Contractor` | exact font |
+| `Company` → `Client` | exact font |
+| `Bengaluru` → `Mumbai` | exact font |
+| `three years` → `five years` | exact font |
+| `India` → `Zimbabwe` | blocked — no `Z` anywhere in the document |
+
+Matches must also lie within a single text-showing operation. A word that a
+producer split across two runs to apply kerning is found but not offered for
+replacement, because rewriting across runs would shift everything after it.
+
+---
+
 ## Signatures and text are written differently
 
 Both place identically, but they are not the same thing in the output file.
@@ -144,6 +187,10 @@ and it is sufficient for many agreements — but if you need cryptographic
 validity, the signing step has to move server-side with a real certificate, and
 the audit trail (identity, IP, timestamp, consent) has to be recorded somewhere
 this app deliberately does not have: a server.
+
+Find and replace, by contrast, *is* a genuine edit — the resulting file is a
+normal PDF with different text in it, indistinguishable from one produced that
+way originally. Treat it as you would editing the source document.
 
 Other limits worth knowing:
 
@@ -224,6 +271,10 @@ src/client/
   lib/text-metrics.ts  standard-font metrics, shared with the stamper
   lib/text-preview.ts  preview whose box matches the PDF metrics exactly
   lib/date-format.ts   timezone-safe calendar formatting
+  lib/pdf/tokenizer.ts content-stream scanner: where each shown string lives
+  lib/pdf/encoding.ts  font byte <-> text mapping, incl. ToUnicode CMaps
+  lib/pdf/text-edit.ts find and replace, rewriting the stream in place
+  lib/pdf/streams.ts   read and rewrite page content streams
   components/          React UI
 src/standalone/        entry that inlines the pdf.js worker for the single file
 src/server/index.ts    optional static host: CSP and path-traversal guard

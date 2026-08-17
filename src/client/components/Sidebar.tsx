@@ -11,6 +11,8 @@ interface SidebarProps {
   readonly onRemoveAsset: (assetId: string) => void;
   readonly onJumpTo: (placement: Placement) => void;
   readonly onDeletePlacement: (id: string) => void;
+  /** Extra panels rendered between the stamp sections and the placed list. */
+  readonly children?: React.ReactNode;
 }
 
 export function Sidebar({
@@ -24,6 +26,7 @@ export function Sidebar({
   onRemoveAsset,
   onJumpTo,
   onDeletePlacement,
+  children,
 }: SidebarProps) {
   const signatures = assets.filter((asset) => !isTextAsset(asset));
   const texts = assets.filter(isTextAsset);
@@ -113,6 +116,8 @@ export function Sidebar({
           </button>
         </p>
       )}
+
+      {children}
 
       <div className="sidebar__section">
         <h2>Placed ({placements.length})</h2>

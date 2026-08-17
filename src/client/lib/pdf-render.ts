@@ -54,14 +54,24 @@ export class PdfLoadError extends Error {
  * so we deliberately keep a separate pristine copy for pdf-lib to stamp later.
  */
 export async function loadPdfFile(file: File): Promise<{ pdf: LoadedPdf; doc: PDFDocumentProxy }> {
-  configureWorker();
-
   const parsed = PdfFileSchema.safeParse({ name: file.name, size: file.size, type: file.type });
   if (!parsed.success) {
     throw new PdfLoadError(parsed.error.issues[0]?.message ?? 'That file cannot be used.');
   }
 
-  const bytes = new Uint8Array(await file.arrayBuffer());
+  return loadPdfBytes(new Uint8Array(await file.arrayBuffer()), file.name);
+}
+
+/**
+ * Load PDF bytes that are already in hand — a picked file, or the result of an
+ * in-place edit such as find and replace.
+ */
+export async function loadPdfBytes(
+  bytes: Uint8Array,
+  fileName: string,
+): Promise<{ pdf: LoadedPdf; doc: PDFDocumentProxy }> {
+  configureWorker();
+
   const header = new TextDecoder().decode(bytes.slice(0, PDF_MAGIC.length));
   if (header !== PDF_MAGIC) {
     throw new PdfLoadError('That file is not a PDF.');
@@ -92,7 +102,7 @@ export async function loadPdfFile(file: File): Promise<{ pdf: LoadedPdf; doc: PD
     });
   }
 
-  return { pdf: { fileName: file.name, bytes, pages }, doc };
+  return { pdf: { fileName, bytes, pages }, doc };
 }
 
 export interface RenderOptions {

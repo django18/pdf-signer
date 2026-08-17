@@ -7,7 +7,9 @@ import { SignatureModal } from './components/SignatureModal.tsx';
 import { TextModal } from './components/TextModal.tsx';
 import { clampNormBox, normHeightForAspect } from './lib/coords.ts';
 import { makeId } from './lib/id.ts';
-import { loadPdfFile } from './lib/pdf-render.ts';
+import { loadPdfBytes, loadPdfFile } from './lib/pdf-render.ts';
+import { replaceText } from './lib/pdf/text-edit.ts';
+import { FindReplace } from './components/FindReplace.tsx';
 import { downloadBytes, signedFileName, stampPdf } from './lib/stamp.ts';
 import { isTextAsset, type LoadedPdf, type Placement, type SignatureAsset, type TextAssetKind } from './types.ts';
 
@@ -26,6 +28,9 @@ export function App() {
   const [scale, setScale] = useState(1);
   const [modalOpen, setModalOpen] = useState(false);
   const [textModalMode, setTextModalMode] = useState<TextAssetKind | null>(null);
+  // Previous document states, so an edit can be undone.
+  const [history, setHistory] = useState<readonly Uint8Array[]>([]);
+  const [editing, setEditing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -51,6 +56,7 @@ export function App() {
         setSelectedId(null);
         setPlacingAssetId(null);
         setSaveError(null);
+        setHistory([]);
       } catch (error) {
         setLoadError(error instanceof Error ? error.message : 'That file could not be opened.');
       } finally {
@@ -119,6 +125,62 @@ export function App() {
       .querySelector(`[data-page="${placement.pageIndex + 1}"]`)
       ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     setSelectedId(placement.id);
+  }, []);
+
+  /**
+   * Apply a find-and-replace and swap in the edited document.
+   *
+   * Placements survive because they are stored in normalised page coordinates
+   * and the edit never changes the page count or page sizes.
+   */
+  const handleReplace = useCallback(
+    async (
+      search: string,
+      replacement: string,
+      caseSensitive: boolean,
+      ids: readonly string[],
+    ) => {
+      if (!pdf) return;
+      setEditing(true);
+      setSaveError(null);
+      try {
+        const result = await replaceText(pdf.bytes, { search, replacement, caseSensitive }, ids);
+        if (result.replaced === 0) return;
+
+        const previous = pdf.bytes;
+        const loaded = await loadPdfBytes(result.bytes, pdf.fileName);
+        setHistory((stack) => [...stack, previous]);
+        setPdf(loaded.pdf);
+        setDoc(loaded.doc);
+      } catch (error) {
+        setSaveError(error instanceof Error ? error.message : 'That text could not be replaced.');
+      } finally {
+        setEditing(false);
+      }
+    },
+    [pdf],
+  );
+
+  const handleUndo = useCallback(async () => {
+    const previous = history[history.length - 1];
+    if (!previous || !pdf) return;
+    setEditing(true);
+    try {
+      const loaded = await loadPdfBytes(previous, pdf.fileName);
+      setHistory((stack) => stack.slice(0, -1));
+      setPdf(loaded.pdf);
+      setDoc(loaded.doc);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'That edit could not be undone.');
+    } finally {
+      setEditing(false);
+    }
+  }, [history, pdf]);
+
+  const handleJumpToPage = useCallback((pageIndex: number) => {
+    document
+      .querySelector(`[data-page="${pageIndex + 1}"]`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, []);
 
   const handleSave = useCallback(async () => {
@@ -202,9 +264,9 @@ export function App() {
             type="button"
             className="btn btn--primary"
             onClick={handleSave}
-            disabled={saving || placements.length === 0}
+            disabled={saving || (placements.length === 0 && history.length === 0)}
           >
-            {saving ? 'Preparing…' : 'Download signed PDF'}
+            {saving ? 'Preparing…' : placements.length === 0 ? 'Download edited PDF' : 'Download signed PDF'}
           </button>
         </div>
       </header>
@@ -223,7 +285,16 @@ export function App() {
           onRemoveAsset={handleRemoveAsset}
           onJumpTo={handleJumpTo}
           onDeletePlacement={handleDeletePlacement}
-        />
+        >
+          <FindReplace
+            pdfBytes={pdf.bytes}
+            busy={editing}
+            canUndo={history.length > 0}
+            onReplace={handleReplace}
+            onUndo={() => void handleUndo()}
+            onJumpToPage={handleJumpToPage}
+          />
+        </Sidebar>
 
         <main className="viewer">
           {pdf.pages.map((geometry) => (
